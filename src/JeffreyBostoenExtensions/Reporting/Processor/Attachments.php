@@ -11,7 +11,6 @@ namespace JeffreyBostoenExtensions\Reporting\Processor;
 use JeffreyBostoenExtensions\Reporting\Helper;
 
 // iTop internals
-use ApplicationException;
 use Attachment;
 use CMDBObjectSet;
 use DBObjectSearch;
@@ -46,14 +45,7 @@ abstract class Attachments extends Base {
 		if(in_array($sAction, ['', 'download_pdf', 'show_pdf', 'attach_pdf'])) {
 				
 			// Does the file contain an indication of '.attachments' and the use of 'fields.contents' (.data, .mimetype, .filename)?
-			$sFileName = Twig::GetReportFileName();
-			$sFilePath = APPROOT.'env-'.utils::GetCurrentEnvironment().'/'.$sFileName;
-
-			if(!file_exists($sFilePath)) {
-				throw new ApplicationException('Template does not exist.');
-			}
-
-			$sContent = file_get_contents($sFilePath);
+			$sContent = Twig::GetReportFileContents();
 
 			if(preg_match('/\.attachments/', $sContent) && preg_match('/fields\.contents\.(data|mimetype|filename)/', $sContent)) {
 			

@@ -281,9 +281,7 @@ abstract class Helper {
 	
 			static::Trace('Add common variables.');
 				
-				$sBaseDir = APPROOT.'env-'.utils::GetCurrentEnvironment();
-				$sReportFile = TwigProcessor::GetReportFileName();
-				$sReportContent = file_get_contents($sBaseDir.'/'.$sReportFile);
+				$sReportContent = TwigProcessor::GetReportFileContents();
 			
 				// Expose some variables so they can be used in reports.
 				// Note: Anything that is not very common, should only be added when needed in the report.

@@ -6,6 +6,13 @@ Here, you'll find useful info when coming from an older version.
 
 
 
+### Upgrade to 2026-12-03
+
+* The `template` and `reportdir` parameters are validated before any file is accessed, and the template must resolve (`realpath()`) to a file inside the `env-*` directory. A template which is outside it (`..`, or a symbolic link pointing elsewhere) is reported as "Template does not exist.". Modules which are symbolic links to a directory outside of `env-*` can therefore no longer be used as `reportdir`.
+* The `template` parameter may only contain letters, digits, `-`, `_` and `/` before the extension (no backslash, colon or dots).
+* Only templates with the extension `html`, `twig`, `csv`, `json`, `xml` or `txt` are accepted. Additional extensions can be allowed with the module setting `template_extensions` (an array, for example `array('md')`). Executable extensions (`php`, ...) are always refused.
+
+
 ### Upgrade to 2026-12-02
 
 * The default PDF renderer is now `external` (setting `pdf_renderer`). Installations which rely on BrowserShot must set `'pdf_renderer' => 'browsershot'` explicitly. The documentation previously mentioned a `mode` setting: it was never read; the setting is `pdf_renderer`.

@@ -22,6 +22,7 @@ use stdClass;
 use ApplicationException;
 use DBObjectSet;
 use Dict;
+use MetaModel;
 use UserRights;
 use utils;
 
@@ -34,7 +35,12 @@ use Twig\Loader\FilesystemLoader;
  * Renders a report with basic object details using Twig.
  */
 abstract class Twig extends Base {
-		
+
+	/**
+	 * @var string[] Contents of the report templates which were read, by file name.
+	 */
+	protected static array $aReportFileContents = [];
+
 	/**
 	 * @inheritDoc
 	 */
@@ -90,70 +96,143 @@ abstract class Twig extends Base {
 	 * @return string Filename
 	 */
 	public static function GetReportFileName() : string {
-		
 
-		$sTemplateName = utils::ReadParam('template', '', false, 'string');
-		
-		if(empty($sTemplateName) == true) {
-			throw new ApplicationException(Dict::Format('UI:Error:1ParametersMissing', 'template'));
-		}
-		
-		// 2.7: Don't use utils::GetCurrentModuleDir(0).
-		// When new reports are added with a different extension/module, it should return that path instead.
-		$sReportModuleDir = utils::GetAbsoluteModulePath(utils::ReadParam('reportdir', '', false, 'string'));
+		// - Validate the request parameters first, before the file system is touched.
 
-		// Modern: Actually use the template name.
-		$sReportFile = $sReportModuleDir.$sTemplateName;
+			$sTemplateName = utils::ReadParam('template', '', false, 'string');
 
+			if($sTemplateName === '') {
+				throw new ApplicationException(Dict::Format('UI:Error:1ParametersMissing', 'template'));
+			}
 
-		if(file_exists($sReportFile) == false) {
-			
+			// Example: "tests/report.twig". The extension is mandatory.
+			if(!preg_match('/^[A-Za-z0-9\-_\/]+\.[A-Za-z0-9]+$/', $sTemplateName)) {
+				Helper::Trace('Invalid template name: %1$s', $sTemplateName);
+				throw new ApplicationException('The template name is not allowed.');
+			}
+
+			$sExtension = strtolower(pathinfo($sTemplateName, PATHINFO_EXTENSION));
+			if(!in_array($sExtension, static::GetAllowedTemplateExtensions(), true)) {
+				Helper::Trace('Template extension not allowed: %1$s', $sExtension);
+				throw new ApplicationException('The template extension is not allowed.');
+			}
+
+			// Name of a module directory, e.g. "jb-report-generator". Empty is accepted (the template then contains the module directory).
+			$sReportDir = utils::ReadParam('reportdir', '', false, 'string');
+
+			// Segments which consist of dots only (".", "..") are refused.
+			if($sReportDir !== '' && (!preg_match('/^[A-Za-z0-9\-_.]+(\/[A-Za-z0-9\-_.]+)*$/', $sReportDir) || preg_match('/(^|\/)\.+(\/|$)/', $sReportDir))) {
+				Helper::Trace('Invalid report directory: %1$s', $sReportDir);
+				throw new ApplicationException('The report directory is not allowed.');
+			}
+
+		// - Resolve the file and make sure it is inside the environment directory.
+
+			$sEnvDir = realpath(APPROOT.'env-'.utils::GetCurrentEnvironment());
+			if($sEnvDir === false) {
+				throw new ApplicationException('Template does not exist.');
+			}
+
+			$sReportModuleDir = utils::GetAbsoluteModulePath($sReportDir);
+
+			// Modern: Actually use the template name.
+			$aCandidates = [$sReportModuleDir.$sTemplateName];
+
 			/** @var DBObjectSet|null $oSet_Objects */
 			$oSet_Objects = Helper::GetObjectSet(false);
 
 			if($oSet_Objects !== null) {
 
-				$sClassName = $oSet_Objects->GetClass();
-			
-				// Legacy behavior: Automatically build the report from the class name and provided 'view'.
-				$sReportFileAlternative = sprintf('%1$s/reports/templates/%2$s/%3$s/%4$s',
+				// Legacy behavior (deprecated): Automatically build the report from the class name and provided 'view'.
+				$aCandidates[] = sprintf('%1$s/reports/templates/%2$s/%3$s/%4$s',
 					$sReportModuleDir,
-					$sClassName,
+					$oSet_Objects->GetClass(),
 					Helper::GetView(),
 					$sTemplateName
 				);
-				
-				if(file_exists($sReportFileAlternative) == true) {
-					Helper::Trace('Deprecated: Legacy mode for file name: %1$s', $sReportFileAlternative);
-					$sReportFile = $sReportFileAlternative;
-				}
-				else {
-					Helper::Trace('Template does not exist: %1$s / Alternative: %2$s', $sReportFile, $sReportFileAlternative);
-					throw new ApplicationException('Template does not exist.');
-				}
 
 			}
-			else {
 
-				// No object set (e.g. no "filter" request parameter): there is no legacy alternative
-				// path to fall back to either, so the primary file simply does not exist.
-				Helper::Trace('Template does not exist: %1$s', $sReportFile);
-				throw new ApplicationException('Template does not exist.');
+			foreach($aCandidates as $iIndex => $sCandidate) {
+
+				$sRealPath = realpath($sCandidate);
+
+				// A file outside of the environment directory (".." segments, symbolic links) is reported exactly like a file which does not exist.
+				if($sRealPath === false || !is_file($sRealPath) || !str_starts_with($sRealPath, $sEnvDir.DIRECTORY_SEPARATOR)) {
+					continue;
+				}
+
+				if($iIndex > 0) {
+					Helper::Trace('Deprecated: Legacy mode for file name: %1$s', $sRealPath);
+				}
+
+				return str_replace(DIRECTORY_SEPARATOR, '/', substr($sRealPath, strlen($sEnvDir) + 1));
+
+			}
+
+		Helper::Trace('Template does not exist: %1$s', $sTemplateName);
+		throw new ApplicationException('Template does not exist.');
+
+	}
+
+	/**
+	 * Returns the extensions (lowercase, without dot) a template is allowed to have.
+	 *
+	 * The default list can be extended with the module setting "template_extensions" (array).
+	 * Extensions of executable files are never accepted.
+	 *
+	 * @return string[]
+	 */
+	public static function GetAllowedTemplateExtensions() : array {
+
+		$aExtensions = ['html', 'twig', 'csv', 'json', 'xml', 'txt'];
+
+		$aExtra = MetaModel::GetModuleSetting(Helper::MODULE_CODE, 'template_extensions', []);
+		if(is_array($aExtra)) {
+
+			foreach($aExtra as $sExtra) {
+
+				$sExtra = strtolower(ltrim((string)$sExtra, '.'));
+
+				if(preg_match('/^[a-z0-9]{1,10}$/', $sExtra) && !in_array($sExtra, ['php', 'phtml', 'phar', 'inc', 'php3', 'php4', 'php5', 'php7', 'php8'], true)) {
+					$aExtensions[] = $sExtra;
+				}
 
 			}
 
 		}
-		
-		// Prevent local file inclusion
-		if(!preg_match('/^[A-Za-z0-9\-_\\\\\/\:]{1,}\.[A-Za-z0-9]{1,}$/', $sTemplateName)) {
-			Helper::Trace('Potential local file inclusion: %1$s', $sReportFile);
-			throw new ApplicationException('Potential local file inclusion detected (LFI). This path is not allowed: "'.utils::HtmlEntities($sReportFile).'"');
+
+		return array_values(array_unique($aExtensions));
+
+	}
+
+	/**
+	 * Returns the contents of the report template.
+	 *
+	 * Uses the same resolution as GetReportFileName(). The file is read once per request.
+	 *
+	 * @return string
+	 *
+	 * @throws ApplicationException
+	 */
+	public static function GetReportFileContents() : string {
+
+		$sReportFile = static::GetReportFileName();
+
+		if(!array_key_exists($sReportFile, static::$aReportFileContents)) {
+
+			$sContents = file_get_contents(APPROOT.'env-'.utils::GetCurrentEnvironment().'/'.$sReportFile);
+
+			if($sContents === false) {
+				throw new ApplicationException('Template could not be read.');
+			}
+
+			static::$aReportFileContents[$sReportFile] = $sContents;
+
 		}
-		
-		$sReportFile = str_replace(APPROOT.'env-'.utils::GetCurrentEnvironment().'/', '', $sReportFile);
-		
-		return $sReportFile;
-		
+
+		return static::$aReportFileContents[$sReportFile];
+
 	}
 	
 	/**

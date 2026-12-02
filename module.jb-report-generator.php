@@ -77,6 +77,7 @@ SetupWebPage::AddModule(
                         // Module specific settings go here, if any
                         // This is a demo configuration for a Windows system
                         'trace_log' => false,
+                        'template_extensions' => array(), // Extra template file extensions, in addition to html, twig, csv, json, xml and txt
                         'pdf_renderer' => 'external', // 'external' or 'browsershot'
                         'pdf_external_renderer' => array(
                                 'url' => '', // URL of the HTML to PDF service
