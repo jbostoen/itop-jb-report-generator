@@ -34,6 +34,9 @@ SetupWebPage::AddModule(
 			'src/JeffreyBostoenExtensions/Reporting/Processor/FrontendLib/Bootstrap.php',
 			'src/JeffreyBostoenExtensions/Reporting/Processor/FrontendLib/FontAwesome.php',
 			'src/JeffreyBostoenExtensions/Reporting/Processor/FrontendLib/Jquery.php',
+			'src/JeffreyBostoenExtensions/Reporting/PdfRenderer/Base.php',
+			'src/JeffreyBostoenExtensions/Reporting/PdfRenderer/Browsershot.php',
+			'src/JeffreyBostoenExtensions/Reporting/PdfRenderer/External.php',
 			'src/JeffreyBostoenExtensions/Reporting/Processor/Base.php',
 			'src/JeffreyBostoenExtensions/Reporting/Processor/Attachments.php',
 			'src/JeffreyBostoenExtensions/Reporting/Processor/Report.php',
@@ -74,11 +77,19 @@ SetupWebPage::AddModule(
                         // Module specific settings go here, if any
                         // This is a demo configuration for a Windows system
                         'trace_log' => false,
+                        'pdf_renderer' => 'external', // 'external' or 'browsershot'
+                        'pdf_external_renderer' => array(
+                                'url' => '', // URL of the HTML to PDF service
+                                'skip_certificate_check' => false, // Set to "true" if using invalid or self signed certificates
+                                'connect_timeout' => 10, // Seconds
+                                'timeout' => 300, // Seconds
+                        ),
                         'browsershot' => array(
                                 'node_binary' => 'node.exe', // Directory with node binary is in an environmental variable
                                 'npm_binary' => 'npm.cmd', // Directory with NPM cmd file is in an environmental variable
                                 'chrome_path' => 'C:/progra~1/Google/Chrome/Application/chrome.exe', // Path including a Chrome browser executable
                                 'ignore_https_errors' => false, // Set to "true" if using invalid or self signed certificates
+                                'allow_local_file_access' => false, // Browsershot 5.5+: allow file:// requests from the report HTML (trusted templates only)
                         )
                 ),
         )

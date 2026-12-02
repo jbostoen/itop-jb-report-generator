@@ -6,6 +6,14 @@ Here, you'll find useful info when coming from an older version.
 
 
 
+### Upgrade to 2026-12-02
+
+* The default PDF renderer is now `external` (setting `pdf_renderer`). Installations which rely on BrowserShot must set `'pdf_renderer' => 'browsershot'` explicitly. The documentation previously mentioned a `mode` setting: it was never read; the setting is `pdf_renderer`.
+* `spatie/browsershot` is no longer installed by `composer install`. When using the `browsershot` renderer, run `composer require spatie/browsershot:^5.5`.
+* BrowserShot 5.5 blocks local file access from the report HTML by default. A new `browsershot` / `allow_local_file_access` setting restores it (trusted templates only).
+* The external renderer now verifies certificates, does not follow redirects, only accepts http(s) URLs, validates that the response is a PDF, and additionally sends an `options` object (`format`, `timeout`).
+
+
 ### Upgrade to 2026-07-07
 
 

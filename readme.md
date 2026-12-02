@@ -17,7 +17,7 @@ Please get in touch to discuss the terms: **info@jeffreybostoen.be** / https://j
 Feature: report generator. Quickly add detailed reports to different classes (detail view and list view).  
 
 ⚠ Needs some tweaking to make it work in other environments! 
-The PDF export is unlikely to work on a typical web host provider; unless you have more control over the server as it depends on Puppeteer.
+The PDF export uses an external HTML to PDF service by default, so it also works on a typical web host provider. Optionally, PDFs can be rendered on the web server with Puppeteer (BrowserShot).
 
 This extension is offered for free, pull requests are appreciated.  
 Since many organizations require their own reports, there are no default reports included.  

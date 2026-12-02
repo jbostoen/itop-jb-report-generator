@@ -20,6 +20,6 @@ For the version, see composer.json
 | Package 	                 | Comment                                                         |
 |--------------------------- | --------------------------------------------------------------  |
 | chillerlan/php-qrcode      | Optional. QR-code generation.                                   |
-| spatie/browsershot         | Optional. For PDF reporting.                                    |
+| spatie/browsershot         | Optional. For PDF reporting with the "browsershot" renderer.                                  |
 | components/jquery          | Optional. For use of jQuery in templates.                       |
 | twbs/bootstrap             | Optional. For use of Twitter BootStrap in templates.            |

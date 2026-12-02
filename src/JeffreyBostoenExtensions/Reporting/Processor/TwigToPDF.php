@@ -26,8 +26,10 @@ use SecurityException;
 use UserRights;
 use utils;
 
-// spatie
-use Spatie\Browsershot\Browsershot;
+// PDF renderers
+use JeffreyBostoenExtensions\Reporting\PdfRenderer\Browsershot as BrowsershotRenderer;
+use JeffreyBostoenExtensions\Reporting\PdfRenderer\External;
+use JeffreyBostoenExtensions\Reporting\PdfRenderer\iBase;
 
 /**
  * Class TwigToPDF. Generate PDF documents from Twig reports.
@@ -113,7 +115,6 @@ abstract class TwigToPDF extends Twig {
 
 			}
 
-			/** @var Spatie\Browsershot\Browsershot $oPDF PDF Object */
 			// Attaching changes data, so a valid single-use transaction token is required (protection against CSRF).
 			// This is verified before the (expensive) PDF is rendered.
 			if(utils::ReadParam('action', '', false, 'string') === 'attach_pdf' && !utils::IsTransactionValid(utils::ReadParam('transaction_id', '', false, 'transaction_id'), true)) {
@@ -221,181 +222,35 @@ abstract class TwigToPDF extends Twig {
 	/**
 	 * Get PDF object based on report data.
 	 *
-	 * @param array $aReportData Hashtable
-	 *
-	 * @return string
+	 * @return string Base64 encoded PDF.
 	 */
 	public static function GetPDFObject() : string {
 		
-		// 
 		try {
 			
-			// The default mode is 'browsershot'.
-			$sMode = MetaModel::GetModuleSetting(Helper::MODULE_CODE, 'pdf_renderer', 'browsershot');
+			// The default mode is 'external'.
+			$sMode = MetaModel::GetModuleSetting(Helper::MODULE_CODE, 'pdf_renderer', 'external');
 			Helper::Trace('Mode = %1$s', $sMode);
+
+			/** @var class-string<iBase> $sRenderer */
+			$sRenderer = match($sMode) {
+				'external' => External::class,
+				'browsershot' => BrowsershotRenderer::class,
+				default => throw new Exception('Unknown mode: '.$sMode)
+			};
 
 			// Get HTML for this report.
 			$sHTML = static::GetReportFromTwigTemplate()->sContent;
 
-			if($sMode == 'browsershot') {
-			
-				// If class doesn't exist, this should fail.
-				if(class_exists('\Spatie\Browsershot\Browsershot') == false) {
-					throw new ApplicationException('PHP Library \Spatie\BrowserShot\BrowserShot seems not to be configured or installed properly.');
-				}
-			
-				
-				$aBrowserShotSettings = MetaModel::GetModuleSetting(Helper::MODULE_CODE, 'browsershot', [
-					'node_binary' => 'node.exe', // Directory with node binary is in an environmental variable
-					'npm_binary' => 'npm.cmd', // Directory with NPM cmd file is in an environmental variable
-					'chrome_path' => 'C:/progra~1/Google/Chrome/Application/chrome.exe', // Directory with a Chrome browser executable
-					'ignore_https_errors' => false, // Set to "true" if using invalid or self signed certificates
-				]);
-				
-				$oBrowsershot = new Browsershot();
-				
-				// Mind the argument order: name, default value, allow CLI, sanitization filter.
-				// The sanitization filter for an integer returns a string (empty if there are no digits), so it is cast explicitly.
-				$iTimeout = (int)utils::ReadParam('timeout', 60, false, 'integer');
-				if($iTimeout < 1) {
-					$iTimeout = 60;
-				}
-				$sPageFormat = utils::ReadParam('page_format', 'A4', false, 'parameter');
-				
-				$oBrowsershot
-					// ->setURL('https://google.be')
-					->setHTML($sHTML)
-					// ->setNodeModulePath('/C:/xampp/htdocs/puppeteer/node_modules/')
-					->setNodeBinary($aBrowserShotSettings['node_binary']) // Directory with node binary is in an environmental variable
-					->setNpmBinary($aBrowserShotSettings['npm_binary']) // Directory with NPM cmd file is in an environmental variable
-					->setChromePath($aBrowserShotSettings['chrome_path']) // Full path to the chrome.exe file (including executable name such as chrome.exe)
-					// ->userDataDir('C:/test')
-					
-					->noSandbox() // Prevent E_CONNRESET error in %temp%\sf_proc_00.err (Windows/Xampp)
-					->showBackground() // Necessary to display backgrounds of elements
-					
-					->fullPage()
-					->format($sPageFormat)
-					->margins(0, 0, 0, 0)
-					
-					// Till here it seems fine
-					// ->save('c:/tools/test4.pdf');
-					
-					// Tried these options for localhost images, but it's not working anyway:
-					// ->addChromiumArguments(['allow-insecure-localhost '])
-					
-					// ->waitUntilNetworkIdle()
-					// ->setDelay(10 * 1000) // In milliseconds
-					
-					// Deliberately using double quotes here and inner quotes within
-					// ->waitForFunction("function() { if(typeof window.ReportComplete != 'function') { return true; } else { return window.ReportComplete() } }", null, ($iTimeout * 1000) -1) // function, polling, timeout. Mind that the timeout should be less than the default timeout
-					->timeout($iTimeout) // seconds
-
-					// With Pass GenerateDocumentOutline through new headless (in Chrome 126.0.6450.0 and later) 
-					// things like chrome --headless=new --print-to-pdf --no-pdf-header-footer --generate-pdf-document-outline=true now work and emit a document outline. 
-					// Passing generateDocumentOutline: true through the Chrome Devtools Protocol also works (here in puppeteer exposed as outline: true).
-					->setOption('outline', true)
-					// For the above, the new headless mode is required.
-					->newHeadless()
-				;
-				
-				if($aBrowserShotSettings['ignore_https_errors'] == true) {
-					$oBrowsershot->ignoreHttpsErrors(); // Necessary on quickly configured local hosts with self signed certificates, otherwise linked scripts and stylesheets are ignored
-				}
-					
-				$sData = $oBrowsershot->base64pdf();
-					
+			// Mind the argument order: name, default value, allow CLI, sanitization filter.
+			// The sanitization filter for an integer returns a string (empty if there are no digits), so it is cast explicitly.
+			$iTimeout = (int)utils::ReadParam('timeout', 60, false, 'integer');
+			if($iTimeout < 1) {
+				$iTimeout = 60;
 			}
-			elseif($sMode == 'external') {
-				
-				$aExternalRendererSettings = MetaModel::GetModuleSetting(Helper::MODULE_CODE, 'pdf_external_renderer', []);
-				$aExternalRendererSettings = array_merge([
-					'url' => '',
-					'skip_certificate_check' => false
-				], $aExternalRendererSettings);
-			
-				$sProxyUrl = $aExternalRendererSettings['url'];
-				
-				if($sProxyUrl == '') {
-					throw new Exception('No URL specified (pdf_external_renderer_url section).');
-				}
-				
-				// Post data as JSON.
-				$ch = curl_init($sProxyUrl);
-				
-				// Create payload.
-				$sPayload = json_encode(['data' => $sHTML]);
-				curl_setopt($ch, CURLOPT_POSTFIELDS, $sPayload);
-				curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type:application/json', 'Accept:application/json']);
-				curl_setopt($ch, CURLOPT_TIMEOUT, 60 * 5);
+			$sPageFormat = utils::ReadParam('page_format', 'A4', false, 'parameter');
 
-				// Return response instead of printing.
-				curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-				
-				// Possibility to allow self-signed certificates etc.
-				if($aExternalRendererSettings['skip_certificate_check'] == true) {
-					
-					curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
-					curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, 0);
-
-				}
-				
-				// Send request.
-				$response = curl_exec($ch);
-				
-				$iError = curl_errno($ch);
-				$sErrorMsg = curl_error($ch);
-
-				// Attempt to catch errors. E.g. timeout, or port blocked, ...
-				if($iError) {
-
-					$sErrorMsg = match ($iError) {
-						CURLE_OPERATION_TIMEOUTED => 'The request timed out.',
-						CURLE_COULDNT_CONNECT => 'Could not connect. Connection possibly blocked or DNS issue.',
-						CURLE_COULDNT_RESOLVE_HOST => 'Could not resolve host. Most likely a DNS issue.',
-						default => $sErrorMsg // Return original message.
-					};
-					
-					// For all other cases, including the above:
-					Helper::Trace('cURL error, code: %1$s, error message: %2$s', $iError, $sErrorMsg);
-					throw new Exception(sprintf('cURL error, code: %1$s, error message: %2$s', $iError, $sErrorMsg));
-					
-				}
-				
-				// Attempt to catch HTTP status codes.
-				$iHttpStatus = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-				
-				
-				if($iHttpStatus != 200) {
-					Helper::Trace('Invalid HTTP response code: %1$s, error: %2$s', $iHttpStatus, curl_error($ch));
-					throw new Exception('Invalid HTTP response code: '.$iHttpStatus.', '.curl_error($ch));
-				}
-				
-				// Process response.
-				$oData = json_decode($response);
-
-				if(json_last_error() !== JSON_ERROR_NONE) {
-					throw new Exception('Invalid JSON structure: '.$response);
-				}
-
-				if(!is_object($oData) || !property_exists($oData, 'error') || !property_exists($oData, 'pdf')) {
-					throw new Exception('Unexpected response structure from external PDF renderer: '.$response);
-				}
-
-				if($oData->error != 0) {
-					throw new Exception('Failed to render PDF. Error code: '.$oData->error.', message: '.($oData->message ?? ''));
-				}
-
-				$sData = $oData->pdf;
-				
-			}
-			else {
-
-				throw new Exception('Unknown mode: '.$sMode);
-
-			}
-
-			return $sData;
+			return $sRenderer::Render($sHTML, $sPageFormat, $iTimeout);
 
 		}
 		catch(Throwable $e) {

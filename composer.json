@@ -7,9 +7,11 @@
     "require": {
         "twig/twig": "^3.",
         "chillerlan/php-qrcode": "^6.",
-        "spatie/browsershot": "^5.",
         "components/jquery": "^3.",
         "twbs/bootstrap": "^5.",
         "components/font-awesome": "^6."
+    },
+    "suggest": {
+        "spatie/browsershot": "^5.5 - Only needed when the pdf_renderer setting is \"browsershot\"."
     }
 }
